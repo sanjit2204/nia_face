@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interview Body Language Analyzer</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- CSS Style Sheet -->
+    <link rel="stylesheet" href="/static/style.css">
+    <!-- Chart.js for Timeline Graph -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Configuration Panel -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <i class="fa-solid fa-video logo-icon"></i>
+                <h2>BodyLanguage AI</h2>
+            </div>
+            
+            <div class="sidebar-content">
+                <!-- YOLO Detector Settings -->
+                <div class="settings-group">
+                    <h3><i class="fa-solid fa-person-circle-check"></i> YOLO26 Detector</h3>
+                    <div class="control-field">
+                        <label for="yolo-conf">Detection Confidence: <span id="yolo-conf-val">0.25</span></label>
+                        <input type="range" id="yolo-conf" min="0.10" max="0.90" step="0.05" value="0.25">
+                    </div>
+                    <div class="control-field">
+                        <label for="frame-step">Seconds per Frame: <span id="frame-step-val">1</span>s</label>
+                        <input type="range" id="frame-step" min="1" max="30" step="1" value="1">
+                    </div>
+                    <div class="control-field">
+                        <label for="process-only-speaking">Process only person's frames?</label>
+                        <select id="process-only-speaking">
+                            <option value="no" selected>No</option>
+                            <option value="yes">Yes</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- VLM Provider Settings -->
+                <div class="settings-group">
+                    <h3><i class="fa-solid fa-microchip"></i> VLM Config</h3>
+                    
+                    <div class="control-field">
+                        <label for="vlm-provider">VLM Provider</label>
+                        <select id="vlm-provider">
+                            <option value="gemini" selected>Gemini OpenAI API</option>
+                            <option value="openai">OpenAI API</option>
+                            <option value="lmstudio">LMStudio (Local)</option>
+                            <option value="ollama">Ollama (Local)</option>
+                            <option value="custom">Custom Endpoint</option>
+                        </select>
+                    </div>
+
+                    <div class="control-field">
+                        <label for="vlm-url">API Base URL</label>
+                        <input type="text" id="vlm-url" placeholder="https://generativelanguage.googleapis.com/v1beta/openai/" value="https://generativelanguage.googleapis.com/v1beta/openai/">
+                    </div>
+
+                    <div class="control-field">
+                        <label for="vlm-key">API Key (if required)</label>
+                        <div class="password-wrapper">
+                            <input type="password" id="vlm-key" placeholder="API Key">
+                            <button type="button" class="toggle-password" tabindex="-1">
+                                <i class="fa-regular fa-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="control-field">
+                        <label for="vlm-model">Model Name</label>
+                        <input type="text" id="vlm-model" placeholder="gemini-1.5-flash" value="gemini-1.5-flash">
+                    </div>
+
+                    <div class="advanced-toggle">
+                        <button type="button" id="toggle-advanced-btn">
+                            Advanced Generation Config <i class="fa-solid fa-chevron-down"></i>
+                        </button>
+                    </div>
+
+                    <div id="advanced-settings" class="advanced-settings hidden">
+                        <div class="control-field">
+                            <label for="vlm-temperature">Temperature</label>
+                            <input type="number" id="vlm-temperature" min="0.0" max="1.5" step="0.1" value="0.0">
+                        </div>
+                        <div class="control-field">
+                            <label for="vlm-tokens">Max Tokens</label>
+                            <input type="number" id="vlm-tokens" min="128" max="32768" step="128" value="16384">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interview Transcript Context -->
+                <div class="settings-group">
+                    <h3><i class="fa-solid fa-file-lines"></i> Transcript</h3>
+                    <div class="control-field">
+                        <label for="vlm-transcript-start">Video Start Time (HH:MM:SS)</label>
+                        <input type="text" id="vlm-transcript-start" placeholder="e.g. 17:11:19 (defaults to first stamp)">
+                    </div>
+                    <div class="control-field">
+                        <label for="vlm-transcript">Interview Transcript Context</label>
+                        <textarea id="vlm-transcript" placeholder="Paste interview transcript text here to align spoken content with visual behavior analysis..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="status-indicator">
+                    <span class="status-dot online" id="status-dot"></span>
+                    <span id="status-text">Server Online</span>
+                </div>
+                <div class="system-time">
+                    <i class="fa-regular fa-clock"></i> <span id="current-time">00:00</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Dashboard Workspace -->
+        <main class="workspace">
+            <header class="workspace-header">
+                <div class="title-section">
+                    <h1>Interview Body Language Dashboard</h1>
+                    <p>YOLO26 subject cropping and frame-by-frame Vision-Language model behavioral analysis</p>
+                </div>
+                <div class="actions-section" style="display: flex; gap: 8px;">
+                    <button class="btn btn-secondary hidden" id="download-json-btn">
+                        <i class="fa-solid fa-download"></i> Export JSON
+                    </button>
+                    <button class="btn btn-secondary hidden" id="download-md-btn">
+                        <i class="fa-solid fa-file-export"></i> Export Report
+                    </button>
+                    <button class="btn btn-secondary" id="clear-workspace-btn">
+                        <i class="fa-solid fa-trash-can"></i> Clear Workspace
+                    </button>
+                </div>
+            </header>
+
+            <div class="workspace-content">
+                <!-- Dropzone Area -->
+                <section class="card upload-section" id="dropzone">
+                    <input type="file" id="file-input" accept="video/mp4,video/avi,video/quicktime,video/x-matroska,video/webm" hidden>
+                    <div class="dropzone-inner">
+                        <div class="icon-stack">
+                            <i class="fa-solid fa-file-video main-icon"></i>
+                        </div>
+                        <h3>Upload Interview Video</h3>
+                        <p>Supports MP4, AVI, MOV, MKV, and WEBM formats</p>
+                        <button class="btn btn-primary" id="select-video-btn">
+                            <i class="fa-solid fa-folder-open"></i> Browse Video
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Progress Indicator -->
+                <div id="processing-indicator" class="processing-indicator hidden">
+                    <div class="loader-spinner"></div>
+                    <div class="loader-content">
+                        <h4 id="processing-title">Running Frame Extraction & Detection...</h4>
+                        <p id="processing-desc">Running frame processing at 1 FPS, cropping persons using YOLO26...</p>
+                        <div class="progress-bar-container">
+                            <div class="progress-bar-fill" id="progress-bar-fill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Overall Analysis Dashboard (Hidden until processed) -->
+                <section class="results-dashboard hidden" id="results-dashboard">
+                    <div class="dashboard-grid-layout">
+                        <!-- Left Panel: Playback and Metrics -->
+                        <div class="dashboard-left-panel">
+                            <!-- Video Player Card -->
+                            <div class="video-card card">
+                                <div class="video-card-header">
+                                    <i class="fa-solid fa-play text-cyan"></i>
+                                    <h2>Interview Playback</h2>
+                                </div>
+                                <div class="video-wrapper">
+                                    <video id="interview-video" controls></video>
+                                </div>
+                            </div>
+                            
+                            <!-- Stats & Score Row -->
+                            <div class="stats-metrics-row">
+                                <div class="report-metric-card score-card card">
+                                    <span class="metric-label">Overall Body Language Score</span>
+                                    <div class="score-circle-wrapper">
+                                        <div class="score-circle">
+                                            <svg>
+                                                <circle cx="60" cy="60" r="50"></circle>
+                                                <circle cx="60" cy="60" r="50" class="score-progress" id="score-ring"></circle>
+                                            </svg>
+                                            <div class="score-text">
+                                                <span class="number" id="overall-score-val">0</span>
+                                                <span class="pct">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <span class="score-badge" id="score-verdict">N/A</span>
+                                </div>
+                                
+                                <div class="stats-cards-vertical">
+                                    <div class="metric-card card">
+                                        <span class="label">Interview Duration</span>
+                                        <span class="value text-cyan" id="metric-duration">0s</span>
+                                    </div>
+                                    <div class="metric-card card">
+                                        <span class="label">Analyzed Seconds</span>
+                                        <span class="value text-purple" id="metric-frames">0</span>
+                                    </div>
+                                    <div class="metric-card card">
+                                        <span class="label">YOLO26 Detection Rate</span>
+                                        <span class="value text-green" id="metric-det-rate">0%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Right Panel: Executive Report -->
+                        <div class="dashboard-right-panel">
+                            <div class="overall-report-card card">
+                                <div class="report-header">
+                                    <div class="report-title">
+                                        <i class="fa-solid fa-chart-pie text-cyan"></i>
+                                        <h2>Executive Behavioral Report</h2>
+                                        <span class="model-tag" id="summary-model-name">gemini-1.5-flash</span>
+                                    </div>
+                                    <div class="report-timestamp" id="report-timestamp">
+                                        <i class="fa-regular fa-clock"></i> 00:00:00
+                                    </div>
+                                </div>
+                                <div class="report-summary-text-card">
+                                    <h3>Behavioral Insights & Feedback</h3>
+                                    <div id="report-behavioral-summary" class="markdown-body" style="font-size: 13px; line-height: 1.6; color: var(--text-muted); overflow-y: auto; max-height: 520px; padding-right: 8px;">
+                                        Processing behavioral indicators to compile detailed feedback...
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Behavioral Timeline Trend Chart -->
+                    <div class="chart-section card" style="margin-bottom: 24px; padding: 16px;">
+                        <div class="chart-header" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                            <div style="display: flex; align-items: center; gap: 8px;">
+                                <i class="fa-solid fa-chart-line text-cyan" style="font-size: 16px;"></i>
+                                <h2 style="font-size: 14px; font-weight: 600; color: white; margin: 0;">Behavioral Score Trend (Click points to seek video)</h2>
+                            </div>
+                        </div>
+                        <div style="position: relative; height: 180px; width: 100%;">
+                            <canvas id="score-trend-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Dynamic Timeline Gallery -->
+                    <div class="timeline-section">
+                        <div class="results-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                            <h2>Second-by-Second Behavioral Feed</h2>
+                            <div class="filter-toolbar" style="display: flex; gap: 8px; align-items: center;">
+                                <span style="font-size: 12px; color: var(--text-muted);"><i class="fa-solid fa-filter"></i> Filter:</span>
+                                <select id="timeline-filter" class="filter-select" style="background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; padding: 4px 12px; font-size: 12px; color: white; cursor: pointer; outline: none; transition: border-color 0.2s;">
+                                    <option value="all">All Seconds</option>
+                                    <option value="dips">Dips (&lt; 70 Score)</option>
+                                    <option value="posture">Posture Issues</option>
+                                    <option value="gestures">Gestures Issues</option>
+                                    <option value="expression">Expression Issues</option>
+                                    <option value="eye_contact">Eye Contact Issues</option>
+                                    <option value="self_touch">Self-Touch Issues</option>
+                                    <option value="forward_engagement">Forward Engagement Issues</option>
+                                    <option value="smile_appropriateness">Smile Appropriateness Issues</option>
+                                    <option value="listening">Listening Only</option>
+                                    <option value="speaking">Speaking Only</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="timeline-grid" id="timeline-grid">
+                            <!-- Injected crops cards go here -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Blank Slate / Empty State -->
+                <section class="empty-state" id="empty-state">
+                    <div class="empty-state-icon">
+                        <i class="fa-solid fa-video-slash"></i>
+                    </div>
+                    <h2>No Video Loaded</h2>
+                    <p>Upload a video to analyze posture, gestures, eye contact, and get a behavioral score out of 100.</p>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Comparison Modal -->
+    <div id="comparison-modal" class="modal-overlay hidden">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3><i class="fa-solid fa-circle-info text-cyan"></i> Visual Behavior Comparison</h3>
+                <button id="close-modal-btn" class="close-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <div class="comparison-columns">
+                    <div class="comparison-column">
+                        <span class="column-title">Interview Crop (Second <span id="modal-crop-sec">0</span>s)</span>
+                        <div class="modal-image-wrapper">
+                            <img id="modal-crop-img" src="" alt="Candidate Frame">
+                        </div>
+                    </div>
+                    <div class="comparison-column">
+                        <span class="column-title">Correct Reference (<span id="modal-ref-name">Posture</span>)</span>
+                        <div class="modal-image-wrapper">
+                            <img id="modal-ref-img" src="" alt="Correct Behavior Reference">
+                            <span class="reference-image-badge"><i class="fa-solid fa-circle-check"></i> CORRECT WAY</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-feedback-info" style="margin-top: 16px; padding: 12px; background: rgba(0, 0, 0, 0.2); border-radius: 6px; border-left: 3px solid var(--text-orange);">
+                    <p id="modal-feedback-desc" style="font-size: 13px; color: var(--text-muted); margin: 0; line-height: 1.5;"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JS Client Logic -->
+    <script src="/static/app.js"></script>
+</body>
+</html>
